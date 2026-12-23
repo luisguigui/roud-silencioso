@@ -163,7 +163,10 @@ h2 {
 .tb.ready.kill { border-color: var(--alert); background: rgba(255, 77, 77, 0.22); animation: tbp 0.9s ease-in-out infinite; }
 @keyframes tbp { 50% { box-shadow: 0 0 0 5px rgba(255, 77, 77, 0.35); } }
 @keyframes tbp2 { 50% { box-shadow: 0 0 0 5px rgba(244, 196, 48, 0.32); } }
-#bAct { width: calc(2 * var(--b) + var(--g)); height: calc(var(--b) * 1.15); right: var(--x0); bottom: var(--y0); }
+#bFire { width: calc(2 * var(--b) + var(--g)); height: calc(var(--b) * 1.15); right: var(--x0); bottom: var(--y0); border-color: var(--alert); background: rgba(255, 77, 77, 0.78); }
+#bFire b { font-size: 19px; }
+#bFire.down { color: var(--fg); background: var(--alert); border-color: var(--alert); }
+#bAct { width: calc(2 * var(--b) + var(--g)); right: var(--x0); bottom: calc(var(--y0) + var(--b) * 3.15 + var(--g) * 3); }
 #bAct b { font-size: 17px; }
 #bRl { right: var(--x0); bottom: calc(var(--y0) + var(--b) * 1.15 + var(--g)); }
 #bSw { right: calc(var(--x0) + var(--b) + var(--g)); bottom: calc(var(--y0) + var(--b) * 1.15 + var(--g)); }
@@ -221,7 +224,7 @@ kbd { font: 500 11px var(--font-mono); color: var(--fg); background: var(--panel
           <li><b>Silêncio paga bem.</b> Estrangule por trás, esconda corpos e evite tiros sem silenciador. Alarme e corpos descobertos reduzem a recompensa.</li>
           <li><b>Round tático.</b> Entre os contratos você compra armas, colete e granadas. Se falhar, perde o arsenal.</li>
           <li><b>Dois mapas.</b> A campanha passa pela mansão e pelo galpão. O modo aleatório sorteia mapa, alvo e patrulhas.</li>
-          <li class="touch-only"><b>Toque.</b> Lado esquerdo: arraste para andar. Lado direito: arraste para mirar e empurre até o anel para atirar; um toque rápido dá um tiro; dois dedos fazem zoom. Dá para andar, mirar e usar botões ao mesmo tempo.</li>
+          <li class="touch-only"><b>Celular.</b> Arraste à esquerda para andar e à direita para mirar. Use o botão vermelho para atirar (segure com armas automáticas); dois dedos fazem zoom. Dá para mover, mirar e atirar ao mesmo tempo.</li>
         </ul>
         <div class="actions">
           <button class="btn" id="startBtn" type="button">Campanha (4 contratos)</button>
@@ -281,9 +284,10 @@ kbd { font: 500 11px var(--font-mono); color: var(--fg); background: var(--panel
   <div class="tz" id="zoneL"></div>
   <div class="tz" id="zoneR"></div>
   <div class="ghost" id="ghostL">Mover</div>
-  <div class="ghost" id="ghostR">Mirar<br>e atirar</div>
+  <div class="ghost" id="ghostR">Mirar</div>
   <div class="js" id="jsL"><i class="jk"></i></div>
   <div class="js" id="jsR"><i class="jr"></i><i class="jk"></i></div>
+  <button class="tb" id="bFire" type="button" data-a="SHOOT"><b>Atirar</b></button>
   <button class="tb" id="bFl" type="button" data-a="F"><b>F</b><small>Flash</small><span class="n"></span></button>
   <button class="tb" id="bGr" type="button" data-a="G"><b>G</b><small>Granada</small><span class="n"></span></button>
   <button class="tb" id="bSw" type="button" data-a="SW"><b>1/2</b><small>Trocar</small></button>
@@ -680,7 +684,7 @@ function sfx(k) {
 /* ===== 50-input.js ===== */
 /* ---------- Entrada ---------- */
 const keys = {};
-const touch = { mx: 0, my: 0, ax: 0, ay: 0, aimOn: false, fire: false, sneak: false, on: false, ang: -Math.PI / 2, tap: 0, mode: 'mouse' };
+const touch = { mx: 0, my: 0, ax: 0, ay: 0, aimOn: false, fire: false, fireWas: false, sneak: false, on: false, ang: -Math.PI / 2, mode: 'mouse' };
 const mouse = { x: W / 2, y: H / 2, sx: W / 2, sy: H / 2, down: false, pressed: false }; // x,y = mundo; sx,sy = tela
 function setMouse(e) {
   const r = canvas.getBoundingClientRect();
@@ -1113,12 +1117,12 @@ function updatePlayer(dt) {
   p.fireCd -= dt;
   p.recoil = Math.max(0, p.recoil - dt * 0.35);
   if (touch.on && touch.mode === 'touch') {
-    if (touch.aimOn) touch.ang = Math.atan2(touch.ay, touch.ax);
+    if (touch.aimOn) touch.ang = turnTo(touch.ang, Math.atan2(touch.ay, touch.ax), 14 * dt);
     else if (touch.mx || touch.my) touch.ang = turnTo(touch.ang, Math.atan2(touch.my, touch.mx), 12 * dt);
     mouse.x = p.x + Math.cos(touch.ang) * 180; mouse.y = p.y + Math.sin(touch.ang) * 180;
-    mouse.down = touch.fire || touch.tap > 0;
-    if (mouse.down) mouse.pressed = true;
-    if (touch.tap > 0) touch.tap--;
+    mouse.down = touch.fire;
+    if (mouse.down && !touch.fireWas) mouse.pressed = true;
+    touch.fireWas = mouse.down;
   } else {
     const w = screenToWorld(mouse.sx, mouse.sy);
     mouse.x = w.x; mouse.y = w.y;
@@ -1811,15 +1815,16 @@ function drawHUDCompact(tm) {
 }
 function drawCrosshair() {
   const a = worldToScreen(mouse.x, mouse.y, 0);
-  const sp = currentSpread(), kk = Math.max(1, view.s), gap = (5 + sp * 220) * kk, len = 7 * kk;
-  ctx.strokeStyle = C.fg; ctx.lineWidth = 1.5 * kk;
+  const mobile = touch.on && touch.mode === 'touch';
+  const sp = currentSpread(), kk = Math.max(1, view.s), gap = (5 + sp * 220) * kk, len = (mobile ? 10 : 7) * kk;
+  ctx.strokeStyle = mobile ? C.accent : C.fg; ctx.lineWidth = (mobile ? 2 : 1.5) * kk;
   ctx.beginPath();
   ctx.moveTo(a.x - gap - len, a.y); ctx.lineTo(a.x - gap, a.y);
   ctx.moveTo(a.x + gap, a.y); ctx.lineTo(a.x + gap + len, a.y);
   ctx.moveTo(a.x, a.y - gap - len); ctx.lineTo(a.x, a.y - gap);
   ctx.moveTo(a.x, a.y + gap); ctx.lineTo(a.x, a.y + gap + len);
   ctx.stroke();
-  ctx.fillStyle = C.accent; circle(a.x, a.y, 1.3); ctx.fill();
+  ctx.fillStyle = C.accent; circle(a.x, a.y, mobile ? 2.2 : 1.3); ctx.fill();
   if (player.reload > 0) {
     ctx.strokeStyle = C.accent; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(a.x, a.y, gap + len + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - player.reload / player.reloadMax)); ctx.stroke();
@@ -2014,7 +2019,7 @@ $('nextBtn').addEventListener('click', () => {
 /* ---------- Toque (multi-touch) ----------
    Cada dedo é rastreado pelo seu pointerId, então mover, mirar, atirar e apertar botões acontecem ao mesmo tempo.
    Metade esquerda da tela: stick de movimento flutuante (nasce onde o dedo toca e acompanha se ele escapar).
-   Metade direita: stick de mira. Empurre até o anel tracejado para atirar; toque rápido atira uma vez;
+   Metade direita: stick de mira. O botão de tiro é independente do movimento de mira;
    dois dedos ali fazem zoom de pinça. Os botões ficam por cima das duas zonas. */
 const TL = $('touch');
 const docEl = document.documentElement;
@@ -2108,7 +2113,6 @@ function makeStick(zone, js, ghost, o) {
 }
 
 const jsR = $('jsR');
-let firing = false;
 const stickL = makeStick($('zoneL'), $('jsL'), $('ghostL'), {
   follow: true,
   move: (x, y) => {
@@ -2122,25 +2126,19 @@ const stickL = makeStick($('zoneL'), $('jsL'), $('ghostL'), {
 const stickR = makeStick($('zoneR'), jsR, $('ghostR'), {
   move: (x, y) => {
     const m = Math.hypot(x, y);
-    if (m < 0.22) { touch.aimOn = false; firing = false; }
+    if (m < 0.32) touch.aimOn = false;
     else {
       touch.ax = x / m; touch.ay = y / m; touch.aimOn = true;
-      if (m >= 0.72) firing = true; else if (m < 0.58) firing = false;
     }
-    touch.fire = firing;
-    jsR.classList.toggle('fire', firing);
   },
-  cancel: () => { touch.aimOn = false; touch.fire = false; firing = false; },
+  cancel: () => { touch.aimOn = false; },
   pinch: d => zoomBy(-d * 1.2),
-  end: (dur, far, dead) => {
-    if (!dead && dur < 220 && far < 14) touch.tap = 2;   // toque rápido: um tiro na direção atual
-    touch.aimOn = false; touch.fire = false; firing = false;
-  }
+  end: () => { touch.aimOn = false; }
 });
 
 function resetTouch() {
   stickL.stop(); stickR.stop();
-  touch.mx = 0; touch.my = 0; touch.aimOn = false; touch.fire = false; touch.tap = 0;
+  touch.mx = 0; touch.my = 0; touch.aimOn = false; touch.fire = false; touch.fireWas = false;
   TL.querySelectorAll('.tb.down').forEach(n => n.classList.remove('down'));
 }
 window.addEventListener('resize', () => { if (tdev.shown) sizeTouch(); });
@@ -2158,7 +2156,10 @@ if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) $('bFs').
 const KEYS = { E: 'KeyE', R: 'KeyR', F: 'KeyF', G: 'KeyG' };
 TL.querySelectorAll('.tb').forEach(btn => {
   const act = btn.dataset.a;
-  const up = () => btn.classList.remove('down');
+  const up = () => {
+    btn.classList.remove('down');
+    if (act === 'SHOOT') touch.fire = false;
+  };
   btn.addEventListener('pointerup', up);
   btn.addEventListener('pointercancel', up);
   btn.addEventListener('pointerleave', up);
@@ -2166,7 +2167,8 @@ TL.querySelectorAll('.tb').forEach(btn => {
   btn.addEventListener('pointerdown', e => {
     e.preventDefault(); audio();
     btn.classList.add('down'); vib(8);
-    if (act === 'SN') { touch.sneak = !touch.sneak; btn.setAttribute('aria-pressed', touch.sneak ? 'true' : 'false'); }
+    if (act === 'SHOOT') touch.fire = true;
+    else if (act === 'SN') { touch.sneak = !touch.sneak; btn.setAttribute('aria-pressed', touch.sneak ? 'true' : 'false'); }
     else if (act === 'P') { if (game.state === 'play') game.paused = !game.paused; }
     else if (game.state === 'play' && !game.paused) {
       if (act === 'SW') {
