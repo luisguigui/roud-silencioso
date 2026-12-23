@@ -4,13 +4,13 @@ Jogo tático de infiltração em navegador, feito com HTML, CSS, JavaScript e Th
 
 ## Executar
 
-Abra `round-silencioso.html` ou sirva a pasta:
+Abra `index.html` ou sirva a pasta:
 
 ```powershell
 py -m http.server 4175
 ```
 
-Depois acesse `http://127.0.0.1:4175/round-silencioso.html`.
+Depois acesse `http://127.0.0.1:4175/`.
 
 ## Controles
 
